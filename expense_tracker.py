@@ -34,3 +34,23 @@ def parse_money(value):
     return round_money(amount)
 
 
+def validate_date(value):
+    """Validate a YYYY-MM-DD date and return it normalized."""
+    text = str(value).strip()
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("date must be a valid date in YYYY-MM-DD format")
+    if parsed.isoformat() != text:
+        raise ValueError("date must be a valid date in YYYY-MM-DD format")
+    return text
+
+
+def validate_month(value):
+    """Validate a YYYY-MM month string."""
+    text = str(value).strip()
+    if not MONTH_PATTERN.match(text):
+        raise ValueError("month must use YYYY-MM format")
+    return text
+
+
