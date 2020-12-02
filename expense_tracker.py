@@ -54,3 +54,10 @@ def validate_month(value):
     return text
 
 
+def normalize_category(value):
+    category = " ".join(str(value).strip().lower().split())
+    if not category:
+        raise ValueError("category cannot be empty")
+    return category
+
+
