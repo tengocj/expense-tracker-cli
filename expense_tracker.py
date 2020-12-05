@@ -61,3 +61,9 @@ def normalize_category(value):
     return category
 
 
+def format_money(amount):
+    amount = round_money(amount)
+    sign = "-" if amount < 0 else ""
+    return f"{sign}${abs(amount):.2f}"
+
+
