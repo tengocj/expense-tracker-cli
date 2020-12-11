@@ -67,3 +67,69 @@ def format_money(amount):
     return f"{sign}${abs(amount):.2f}"
 
 
+def load_expenses(path):
+    """Load expenses from CSV. A missing file is treated as empty."""
+    path = Path(path)
+    if not path.exists():
+        return []
+
+    expenses = []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames is None:
+            return []
+        if reader.fieldnames != FIELDNAMES:
+            raise ValueError(
+                "unexpected CSV header; expected: " + ",".join(FIELDNAMES)
+            )
+        for row_number, row in enumerate(reader, start=2):
+            if all(value is None or value.strip() == "" for value in row.values()):
+                continue
+            try:
+                expenses.append(
+                    {
+                        "date": validate_date(row.get("date")),
+                        "category": normalize_category(row.get("category")),
+                        "amount": parse_money(row.get("amount")),
+                        "note": (row.get("note") or "").strip(),
+                    }
+                )
+            except ValueError as error:
+                raise ValueError(f"row {row_number}: {error}")
+    return expenses
+
+
+def save_expenses(path, expenses):
+    """Write expenses atomically."""
+    path = Path(path)
+    if path.parent != Path("."):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        newline="",
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    )
+    temp_path = Path(handle.name)
+    try:
+        with handle:
+            writer = csv.DictWriter(handle, fieldnames=FIELDNAMES)
+            writer.writeheader()
+            for expense in expenses:
+                writer.writerow(
+                    {
+                        "date": expense["date"],
+                        "category": expense["category"],
+                        "amount": f"{round_money(expense['amount']):.2f}",
+                        "note": expense["note"],
+                    }
+                )
+        os.replace(str(temp_path), str(path))
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
