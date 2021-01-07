@@ -133,3 +133,20 @@ def save_expenses(path, expenses):
         raise
 
 
+def add_expense(expenses, amount, category, expense_date=None, note=""):
+    """Add an expense and return it. The date defaults to today."""
+    clean_date = (
+        date_cls.today().isoformat()
+        if expense_date is None
+        else validate_date(expense_date)
+    )
+    expense = {
+        "date": clean_date,
+        "category": normalize_category(category),
+        "amount": parse_money(amount),
+        "note": str(note).strip(),
+    }
+    expenses.append(expense)
+    return expense
+
+
