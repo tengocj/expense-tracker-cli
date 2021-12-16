@@ -150,3 +150,52 @@ def add_expense(expenses, amount, category, expense_date=None, note=""):
     return expense
 
 
+def monthly_summaries(expenses):
+    """Group expenses by calendar month, sorted by month."""
+    grouped = {}
+    for expense in expenses:
+        month = expense["date"][:7]
+        bucket = grouped.setdefault(
+            month,
+            {"month": month, "count": 0, "total": Decimal("0"), "categories": {}},
+        )
+        bucket["count"] += 1
+        bucket["total"] += expense["amount"]
+        bucket["categories"][expense["category"]] = (
+            bucket["categories"].get(expense["category"], Decimal("0"))
+            + expense["amount"]
+        )
+
+    summaries = []
+    for month in sorted(grouped):
+        bucket = grouped[month]
+        bucket["total"] = round_money(bucket["total"])
+        summaries.append(bucket)
+    return summaries
+
+
+def month_category_summary(expenses, month):
+    """Return category totals and count for one YYYY-MM month."""
+    month = validate_month(month)
+    totals = {}
+    count = 0
+    total = Decimal("0")
+    for expense in expenses:
+        if expense["date"][:7] != month:
+            continue
+        count += 1
+        total += expense["amount"]
+        totals[expense["category"]] = (
+            totals.get(expense["category"], Decimal("0")) + expense["amount"]
+        )
+    return {
+        "month": month,
+        "count": count,
+        "total": round_money(total),
+        "categories": [
+            (category, round_money(totals[category]))
+            for category in sorted(totals)
+        ],
+    }
+
+
