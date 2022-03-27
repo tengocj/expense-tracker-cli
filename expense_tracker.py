@@ -199,3 +199,7 @@ def month_category_summary(expenses, month):
     }
 
 
+def plural_expenses(count):
+    return "expense" if count == 1 else "expenses"
+
+
