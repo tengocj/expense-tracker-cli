@@ -203,3 +203,128 @@ def plural_expenses(count):
     return "expense" if count == 1 else "expenses"
 
 
+def add_file_argument(parser):
+    parser.add_argument(
+        "--file",
+        default=DEFAULT_FILE,
+        help=f"CSV file to use (default: {DEFAULT_FILE})",
+    )
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Record expenses locally and summarize them by month."
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    add_parser = subparsers.add_parser("add", help="add an expense")
+    add_file_argument(add_parser)
+    add_parser.add_argument("amount", help="positive amount, e.g. 18.40")
+    add_parser.add_argument("category", help="expense category, e.g. shipping")
+    add_parser.add_argument(
+        "--date", help="expense date as YYYY-MM-DD (default: today)"
+    )
+    add_parser.add_argument("--note", default="", help="optional note")
+
+    list_parser = subparsers.add_parser("list", help="list expenses")
+    add_file_argument(list_parser)
+    list_parser.add_argument("--month", help="only show one YYYY-MM month")
+
+    summary_parser = subparsers.add_parser(
+        "summary", help="show monthly totals or one month by category"
+    )
+    add_file_argument(summary_parser)
+    summary_parser.add_argument(
+        "--month", help="show category totals for one YYYY-MM month"
+    )
+
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        expenses = load_expenses(args.file)
+        if args.command == "add":
+            expense = add_expense(
+                expenses, args.amount, args.category, args.date, args.note
+            )
+            save_expenses(args.file, expenses)
+            print(
+                f"Added {format_money(expense['amount'])} for "
+                f"{expense['category']} on {expense['date']}"
+            )
+        elif args.command == "list":
+            if args.month is not None:
+                month = validate_month(args.month)
+                expenses = [
+                    expense
+                    for expense in expenses
+                    if expense["date"][:7] == month
+                ]
+            if not expenses:
+                print("No expenses found.")
+            else:
+                for expense in sorted(expenses, key=lambda item: item["date"]):
+                    line = (
+                        f"{expense['date']} | {expense['category']} | "
+                        f"{format_money(expense['amount'])}"
+                    )
+                    if expense["note"]:
+                        line += f" | {expense['note']}"
+                    print(line)
+        elif args.command == "summary":
+            if args.month is not None:
+                summary = month_category_summary(expenses, args.month)
+                if summary["count"] == 0:
+                    print(f"No expenses found for {summary['month']}.")
+                    return 0
+                print(f"Summary for {summary['month']}")
+                print("-" * len(f"Summary for {summary['month']}"))
+                width = max(len(category) for category, _ in summary["categories"]) + 2
+                for category, amount in summary["categories"]:
+                    count = sum(
+                        1
+                        for expense in expenses
+                        if expense["date"][:7] == summary["month"]
+                        and expense["category"] == category
+                    )
+                    print(
+                        f"{category + ':':<{width}} {format_money(amount)} "
+                        f"({count} {plural_expenses(count)})"
+                    )
+                print(
+                    f"{'Total:':<{width}} {format_money(summary['total'])} "
+                    f"({summary['count']} {plural_expenses(summary['count'])})"
+                )
+            else:
+                summaries = monthly_summaries(expenses)
+                if not summaries:
+                    print("No expenses recorded.")
+                    return 0
+                print("Monthly summary")
+                print("---------------")
+                grand_total = Decimal("0")
+                grand_count = 0
+                for summary in summaries:
+                    grand_total += summary["total"]
+                    grand_count += summary["count"]
+                    print(
+                        f"{summary['month']}: {summary['count']} "
+                        f"{plural_expenses(summary['count'])}, "
+                        f"{format_money(summary['total'])}"
+                    )
+                print(
+                    f"Total: {grand_count} {plural_expenses(grand_count)}, "
+                    f"{format_money(grand_total)}"
+                )
+    except (ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
