@@ -1,0 +1,129 @@
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import expense_tracker  # noqa: E402
+
+
+SAMPLE_CSV = (
+    "date,category,amount,note\n"
+    "2022-12-28,shipping,18.40,Outbound pair\n"
+    "2022-12-31,packaging,9.85,Boxes and tape\n"
+    "2023-01-03,marketplace-fees,41.60,Marketplace fee\n"
+    "2023-01-12,shipping,22.00,Return label\n"
+    "2023-01-20,packaging,12.50,Bubble mailers\n"
+)
+
+
+class ExpenseTrackerTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.path = Path(self.tempdir.name) / "expenses.csv"
+
+    def test_missing_file_is_empty(self):
+        self.assertEqual(expense_tracker.load_expenses(self.path), [])
+        self.assertEqual(expense_tracker.monthly_summaries([]), [])
+
+    def test_add_normalizes_category_and_persists(self):
+        expenses = []
+        expense = expense_tracker.add_expense(
+            expenses, "18.40", "  Shipping  ", "2022-12-28", "Outbound pair"
+        )
+        expense_tracker.save_expenses(self.path, expenses)
+        self.assertEqual(expense["category"], "shipping")
+        self.assertEqual(expense["amount"], Decimal("18.40"))
+        reloaded = expense_tracker.load_expenses(self.path)
+        self.assertEqual(reloaded, expenses)
+
+    def test_default_date_is_today(self):
+        expenses = []
+        expense = expense_tracker.add_expense(expenses, "5", "coffee")
+        self.assertEqual(expense["date"], date.today().isoformat())
+
+    def test_amount_rounds_half_up_to_cents(self):
+        expenses = []
+        expense = expense_tracker.add_expense(
+            expenses, "10.005", "supplies", "2023-01-01"
+        )
+        self.assertEqual(expense["amount"], Decimal("10.01"))
+        expense_tracker.save_expenses(self.path, expenses)
+        self.assertIn("10.01", self.path.read_text(encoding="utf-8"))
+
+    def test_invalid_amounts_are_rejected(self):
+        for bad_amount in ("0", "-3.50", "abc", ""):
+            with self.subTest(bad_amount=bad_amount):
+                with self.assertRaises(ValueError):
+                    expense_tracker.add_expense([], bad_amount, "shipping")
+
+    def test_duplicate_expenses_are_allowed(self):
+        expenses = []
+        expense_tracker.add_expense(expenses, "4.50", "coffee", "2023-01-05")
+        expense_tracker.add_expense(expenses, "4.50", "coffee", "2023-01-05")
+        self.assertEqual(len(expenses), 2)
+        summaries = expense_tracker.monthly_summaries(expenses)
+        self.assertEqual(summaries[0]["count"], 2)
+        self.assertEqual(summaries[0]["total"], Decimal("9.00"))
+
+    def test_monthly_summaries_split_calendar_months(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        summaries = expense_tracker.monthly_summaries(expenses)
+        self.assertEqual([item["month"] for item in summaries], ["2022-12", "2023-01"])
+        self.assertEqual(summaries[0]["count"], 2)
+        self.assertEqual(summaries[0]["total"], Decimal("28.25"))
+        self.assertEqual(summaries[1]["count"], 3)
+        self.assertEqual(summaries[1]["total"], Decimal("76.10"))
+
+    def test_month_category_summary(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        summary = expense_tracker.month_category_summary(expenses, "2023-01")
+        self.assertEqual(summary["count"], 3)
+        self.assertEqual(summary["total"], Decimal("76.10"))
+        self.assertEqual(
+            summary["categories"],
+            [
+                ("marketplace-fees", Decimal("41.60")),
+                ("packaging", Decimal("12.50")),
+                ("shipping", Decimal("22.00")),
+            ],
+        )
+
+    def test_month_without_expenses(self):
+        summary = expense_tracker.month_category_summary([], "2023-02")
+        self.assertEqual(summary["count"], 0)
+        self.assertEqual(summary["total"], Decimal("0.00"))
+        self.assertEqual(summary["categories"], [])
+
+    def test_invalid_dates_and_months(self):
+        for bad_date in ("2023-02-30", "2023-1-5", "01/05/2023"):
+            with self.subTest(bad_date=bad_date):
+                with self.assertRaises(ValueError):
+                    expense_tracker.add_expense([], "5", "food", bad_date)
+        for bad_month in ("2023-13", "2023-1", "202301", "abcd-ef"):
+            with self.subTest(bad_month=bad_month):
+                with self.assertRaises(ValueError):
+                    expense_tracker.validate_month(bad_month)
+
+    def test_malformed_row_reports_row_number(self):
+        self.path.write_text(
+            "date,category,amount,note\n2023-01-01,food,-4,oops\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "row 2"):
+            expense_tracker.load_expenses(self.path)
+
+    def test_wrong_header_is_rejected(self):
+        self.path.write_text("date,amount\n2023-01-01,4\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unexpected CSV header"):
+            expense_tracker.load_expenses(self.path)
+
+
