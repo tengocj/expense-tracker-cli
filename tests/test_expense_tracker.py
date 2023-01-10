@@ -127,3 +127,63 @@ class ExpenseTrackerTests(unittest.TestCase):
             expense_tracker.load_expenses(self.path)
 
 
+def run_cli(argv):
+    out = io.StringIO()
+    err = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = expense_tracker.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class ExpenseCliTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tempdir.cleanup)
+        self.path = str(Path(self.tempdir.name) / "expenses.csv")
+
+    def test_add_then_summarize(self):
+        code, out, _ = run_cli(
+            [
+                "add", "--file", self.path, "18.40", "Shipping",
+                "--date", "2022-12-28", "--note", "Outbound pair",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Added $18.40 for shipping on 2022-12-28", out)
+        run_cli(
+            [
+                "add", "--file", self.path, "22.00", "shipping",
+                "--date", "2023-01-12",
+            ]
+        )
+
+        code, out, _ = run_cli(["summary", "--file", self.path])
+        self.assertEqual(code, 0)
+        self.assertIn("2022-12: 1 expense, $18.40", out)
+        self.assertIn("2023-01: 1 expense, $22.00", out)
+        self.assertIn("Total: 2 expenses, $40.40", out)
+
+        code, out, _ = run_cli(
+            ["summary", "--file", self.path, "--month", "2023-01"]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("shipping:  $22.00 (1 expense)", out)
+        self.assertIn("Total:     $22.00 (1 expense)", out)
+
+    def test_invalid_month_returns_error(self):
+        code, _, err = run_cli(
+            ["summary", "--file", self.path, "--month", "2023-13"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("month must use YYYY-MM format", err)
+
+    def test_list_filters_month(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, _ = run_cli(["list", "--file", self.path, "--month", "2022-12"])
+        self.assertEqual(code, 0)
+        self.assertIn("2022-12-28 | shipping | $18.40", out)
+        self.assertNotIn("2023-01-03", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
