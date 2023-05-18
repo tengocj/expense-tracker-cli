@@ -50,3 +50,9 @@ shipping:          $22.00 (1 expense)
 Total:             $76.10 (3 expenses)
 ```
 
+## Data format
+
+`expenses.csv` has the header `date,category,amount,note`. Each row is one
+expense; identical rows are allowed because two equal purchases on the same day
+are plausible. A missing file is treated as empty and created on the first add.
+
