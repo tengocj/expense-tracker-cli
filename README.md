@@ -56,3 +56,16 @@ Total:             $76.10 (3 expenses)
 expense; identical rows are allowed because two equal purchases on the same day
 are plausible. A missing file is treated as empty and created on the first add.
 
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Limitations
+
+- Single currency; no currency symbols or conversion.
+- No budgets, recurring expenses, editing or deleting individual rows.
+- Months are calendar months based on the date string; time zones are ignored.
+- CSV files with a different header or malformed rows are rejected with an error
+  instead of being partially imported.
