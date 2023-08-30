@@ -72,6 +72,42 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(summaries[0]["count"], 2)
         self.assertEqual(summaries[0]["total"], Decimal("9.00"))
 
+    def test_filter_expenses_by_category_and_date_range(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+
+        shipping = expense_tracker.filter_expenses(expenses, category=" Shipping ")
+        self.assertEqual(len(shipping), 2)
+        self.assertTrue(all(item["category"] == "shipping" for item in shipping))
+
+        january = expense_tracker.filter_expenses(
+            expenses, from_date="2023-01-01", to_date="2023-01-31"
+        )
+        self.assertEqual(len(january), 3)
+        combined = expense_tracker.filter_expenses(
+            expenses,
+            month="2023-01",
+            category="packaging",
+            from_date="2023-01-15",
+        )
+        self.assertEqual(len(combined), 1)
+        self.assertEqual(combined[0]["amount"], Decimal("12.50"))
+        self.assertEqual(
+            expense_tracker.filter_expenses(expenses, from_date="2024-01-01"), []
+        )
+
+    def test_filter_expenses_rejects_bad_input(self):
+        with self.assertRaisesRegex(ValueError, "cannot be after"):
+            expense_tracker.filter_expenses(
+                [], from_date="2023-02-01", to_date="2023-01-01"
+            )
+        with self.assertRaises(ValueError):
+            expense_tracker.filter_expenses([], category="   ")
+        with self.assertRaises(ValueError):
+            expense_tracker.filter_expenses([], month="2023-13")
+        with self.assertRaises(ValueError):
+            expense_tracker.filter_expenses([], to_date="2023-02-30")
+
     def test_monthly_summaries_split_calendar_months(self):
         self.path.write_text(SAMPLE_CSV, encoding="utf-8")
         expenses = expense_tracker.load_expenses(self.path)
@@ -183,6 +219,29 @@ class ExpenseCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("2022-12-28 | shipping | $18.40", out)
         self.assertNotIn("2023-01-03", out)
+
+    def test_list_filters_category_and_dates(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, _ = run_cli(
+            [
+                "list", "--file", self.path,
+                "--category", "Shipping",
+                "--from", "2023-01-01", "--to", "2023-01-31",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("2023-01-12 | shipping | $22.00", out)
+        self.assertNotIn("2022-12-28", out)
+        self.assertNotIn("packaging", out)
+
+        code, _, err = run_cli(
+            [
+                "list", "--file", self.path,
+                "--from", "2023-02-01", "--to", "2023-01-01",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("from date cannot be after to date", err)
 
 
 if __name__ == "__main__":

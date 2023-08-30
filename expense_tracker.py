@@ -150,6 +150,34 @@ def add_expense(expenses, amount, category, expense_date=None, note=""):
     return expense
 
 
+def filter_expenses(
+    expenses, month=None, category=None, from_date=None, to_date=None
+):
+    """Return expenses matching every supplied list filter."""
+    if month is not None:
+        month = validate_month(month)
+    clean_category = None
+    if category is not None:
+        clean_category = normalize_category(category)
+    start = validate_date(from_date) if from_date is not None else None
+    end = validate_date(to_date) if to_date is not None else None
+    if start is not None and end is not None and start > end:
+        raise ValueError("from date cannot be after to date")
+
+    filtered = []
+    for expense in expenses:
+        if month is not None and expense["date"][:7] != month:
+            continue
+        if clean_category is not None and expense["category"] != clean_category:
+            continue
+        if start is not None and expense["date"] < start:
+            continue
+        if end is not None and expense["date"] > end:
+            continue
+        filtered.append(expense)
+    return filtered
+
+
 def monthly_summaries(expenses):
     """Group expenses by calendar month, sorted by month."""
     grouped = {}
@@ -229,6 +257,13 @@ def build_parser():
     list_parser = subparsers.add_parser("list", help="list expenses")
     add_file_argument(list_parser)
     list_parser.add_argument("--month", help="only show one YYYY-MM month")
+    list_parser.add_argument("--category", help="only show one category")
+    list_parser.add_argument(
+        "--from", dest="from_date", help="only show expenses on or after YYYY-MM-DD"
+    )
+    list_parser.add_argument(
+        "--to", dest="to_date", help="only show expenses on or before YYYY-MM-DD"
+    )
 
     summary_parser = subparsers.add_parser(
         "summary", help="show monthly totals or one month by category"
@@ -257,13 +292,13 @@ def main(argv=None):
                 f"{expense['category']} on {expense['date']}"
             )
         elif args.command == "list":
-            if args.month is not None:
-                month = validate_month(args.month)
-                expenses = [
-                    expense
-                    for expense in expenses
-                    if expense["date"][:7] == month
-                ]
+            expenses = filter_expenses(
+                expenses,
+                month=args.month,
+                category=args.category,
+                from_date=args.from_date,
+                to_date=args.to_date,
+            )
             if not expenses:
                 print("No expenses found.")
             else:
