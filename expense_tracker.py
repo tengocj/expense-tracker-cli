@@ -178,6 +178,27 @@ def filter_expenses(
     return filtered
 
 
+def sorted_expenses(expenses):
+    """Return expenses ordered by date, keeping file order for ties."""
+    return sorted(expenses, key=lambda item: item["date"])
+
+
+def remove_expense(expenses, number):
+    """Remove the expense at the 1-based position shown by list."""
+    try:
+        position = int(str(number).strip())
+    except ValueError:
+        raise ValueError("expense number must be an integer")
+    if position <= 0:
+        raise ValueError("expense number must be a positive integer")
+    ordered = sorted_expenses(expenses)
+    if position > len(ordered):
+        raise ValueError(f"expense #{position} was not found")
+    removed = ordered[position - 1]
+    expenses.remove(removed)
+    return removed
+
+
 def monthly_summaries(expenses):
     """Group expenses by calendar month, sorted by month."""
     grouped = {}
@@ -265,6 +286,12 @@ def build_parser():
         "--to", dest="to_date", help="only show expenses on or before YYYY-MM-DD"
     )
 
+    remove_parser = subparsers.add_parser(
+        "remove", help="remove an expense using the number shown by list"
+    )
+    add_file_argument(remove_parser)
+    remove_parser.add_argument("number", help="expense number from list")
+
     summary_parser = subparsers.add_parser(
         "summary", help="show monthly totals or one month by category"
     )
@@ -302,14 +329,24 @@ def main(argv=None):
             if not expenses:
                 print("No expenses found.")
             else:
-                for expense in sorted(expenses, key=lambda item: item["date"]):
+                for number, expense in enumerate(
+                    sorted_expenses(expenses), start=1
+                ):
                     line = (
-                        f"{expense['date']} | {expense['category']} | "
+                        f"{number}. {expense['date']} | "
+                        f"{expense['category']} | "
                         f"{format_money(expense['amount'])}"
                     )
                     if expense["note"]:
                         line += f" | {expense['note']}"
                     print(line)
+        elif args.command == "remove":
+            expense = remove_expense(expenses, args.number)
+            save_expenses(args.file, expenses)
+            print(
+                f"Removed {expense['date']} | {expense['category']} | "
+                f"{format_money(expense['amount'])}"
+            )
         elif args.command == "summary":
             if args.month is not None:
                 summary = month_category_summary(expenses, args.month)

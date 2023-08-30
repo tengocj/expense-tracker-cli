@@ -108,6 +108,24 @@ class ExpenseTrackerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             expense_tracker.filter_expenses([], to_date="2023-02-30")
 
+    def test_remove_expense_uses_sorted_position(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        removed = expense_tracker.remove_expense(expenses, "1")
+        self.assertEqual(removed["date"], "2022-12-28")
+        self.assertEqual(len(expenses), 4)
+        removed = expense_tracker.remove_expense(expenses, "4")
+        self.assertEqual(removed["date"], "2023-01-20")
+
+    def test_remove_expense_rejects_bad_position(self):
+        expenses = []
+        expense_tracker.add_expense(expenses, "5", "food", "2023-01-01")
+        for bad in ("0", "-1", "abc", "2"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    expense_tracker.remove_expense(expenses, bad)
+        self.assertEqual(len(expenses), 1)
+
     def test_monthly_summaries_split_calendar_months(self):
         self.path.write_text(SAMPLE_CSV, encoding="utf-8")
         expenses = expense_tracker.load_expenses(self.path)
@@ -217,8 +235,26 @@ class ExpenseCliTests(unittest.TestCase):
         Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
         code, out, _ = run_cli(["list", "--file", self.path, "--month", "2022-12"])
         self.assertEqual(code, 0)
-        self.assertIn("2022-12-28 | shipping | $18.40", out)
+        self.assertIn("1. 2022-12-28 | shipping | $18.40", out)
         self.assertNotIn("2023-01-03", out)
+
+    def test_list_numbers_and_remove_command(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, _ = run_cli(["list", "--file", self.path])
+        self.assertEqual(code, 0)
+        self.assertIn("1. 2022-12-28 | shipping | $18.40", out)
+        self.assertIn("5. 2023-01-20 | packaging | $12.50", out)
+
+        code, out, _ = run_cli(["remove", "--file", self.path, "2"])
+        self.assertEqual(code, 0)
+        self.assertIn("Removed 2022-12-31 | packaging | $9.85", out)
+        remaining = expense_tracker.load_expenses(self.path)
+        self.assertEqual(len(remaining), 4)
+        self.assertNotIn("2022-12-31", [item["date"] for item in remaining])
+
+        code, _, err = run_cli(["remove", "--file", self.path, "9"])
+        self.assertEqual(code, 1)
+        self.assertIn("was not found", err)
 
     def test_list_filters_category_and_dates(self):
         Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
