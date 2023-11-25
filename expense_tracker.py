@@ -299,6 +299,9 @@ def build_parser():
     summary_parser.add_argument(
         "--month", help="show category totals for one YYYY-MM month"
     )
+    summary_parser.add_argument(
+        "--budget", help="compare one month's total with a budget amount"
+    )
 
     return parser
 
@@ -348,10 +351,20 @@ def main(argv=None):
                 f"{format_money(expense['amount'])}"
             )
         elif args.command == "summary":
+            if args.budget is not None and args.month is None:
+                raise ValueError("--budget requires --month")
+            budget = (
+                parse_money(args.budget) if args.budget is not None else None
+            )
             if args.month is not None:
                 summary = month_category_summary(expenses, args.month)
                 if summary["count"] == 0:
                     print(f"No expenses found for {summary['month']}.")
+                    if budget is not None:
+                        print(
+                            f"Budget: {format_money(budget)} "
+                            f"(remaining {format_money(budget)})"
+                        )
                     return 0
                 print(f"Summary for {summary['month']}")
                 print("-" * len(f"Summary for {summary['month']}"))
@@ -371,6 +384,18 @@ def main(argv=None):
                     f"{'Total:':<{width}} {format_money(summary['total'])} "
                     f"({summary['count']} {plural_expenses(summary['count'])})"
                 )
+                if budget is not None:
+                    remaining = round_money(budget - summary["total"])
+                    if remaining >= 0:
+                        print(
+                            f"Budget: {format_money(budget)} "
+                            f"(remaining {format_money(remaining)})"
+                        )
+                    else:
+                        print(
+                            f"Budget: {format_money(budget)} "
+                            f"(over by {format_money(-remaining)})"
+                        )
             else:
                 summaries = monthly_summaries(expenses)
                 if not summaries:

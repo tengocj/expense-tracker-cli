@@ -256,6 +256,53 @@ class ExpenseCliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("was not found", err)
 
+    def test_monthly_budget_comparison(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, _ = run_cli(
+            [
+                "summary", "--file", self.path,
+                "--month", "2023-01", "--budget", "100",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Total:             $76.10 (3 expenses)", out)
+        self.assertIn("Budget: $100.00 (remaining $23.90)", out)
+
+        code, out, _ = run_cli(
+            [
+                "summary", "--file", self.path,
+                "--month", "2023-01", "--budget", "50",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Budget: $50.00 (over by $26.10)", out)
+
+        code, out, _ = run_cli(
+            [
+                "summary", "--file", self.path,
+                "--month", "2023-05", "--budget", "40",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Budget: $40.00 (remaining $40.00)", out)
+
+    def test_budget_requires_month_and_positive_amount(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, _, err = run_cli(
+            ["summary", "--file", self.path, "--budget", "100"]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("--budget requires --month", err)
+
+        code, _, err = run_cli(
+            [
+                "summary", "--file", self.path,
+                "--month", "2023-01", "--budget", "0",
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("greater than 0", err)
+
     def test_list_filters_category_and_dates(self):
         Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
         code, out, _ = run_cli(
