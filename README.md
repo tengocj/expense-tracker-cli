@@ -22,18 +22,36 @@ python3 expense_tracker.py add 12.50 packaging --date 2023-01-20
 # Review them
 python3 expense_tracker.py list
 python3 expense_tracker.py list --month 2023-01
+python3 expense_tracker.py list --category shipping --from 2023-01-01 --to 2023-01-31
 python3 expense_tracker.py summary
 python3 expense_tracker.py summary --month 2023-01
+python3 expense_tracker.py summary --month 2023-01 --budget 100
+
+# Remove the expense shown as number 2 by list
+python3 expense_tracker.py remove 2
 ```
 
 Amounts must be greater than zero and are rounded half-up to cents. Without
-`--date`, today's local date is used.
+`--date`, today's local date is used. `list` filters can be combined, and all
+supplied filters must match. Numbered list output is ordered by date; `remove`
+uses that same order, so run `list` first when you are unsure of the number.
+
+With `--month`, `summary` accepts `--budget` to show how much is left or how far
+the month went over. The budget is only given on the command line and is not
+stored in the CSV.
 
 ### Sample output
 
 Using the synthetic file in `examples/sample_expenses.csv`:
 
 ```text
+$ python3 expense_tracker.py list --file examples/sample_expenses.csv
+1. 2022-12-28 | shipping | $18.40 | Outbound pair
+2. 2022-12-31 | packaging | $9.85 | Boxes and tape
+3. 2023-01-03 | marketplace-fees | $41.60 | Marketplace fee
+4. 2023-01-12 | shipping | $22.00 | Return label
+5. 2023-01-20 | packaging | $12.50 | Bubble mailers
+
 $ python3 expense_tracker.py summary --file examples/sample_expenses.csv
 Monthly summary
 ---------------
@@ -48,6 +66,15 @@ marketplace-fees:  $41.60 (1 expense)
 packaging:         $12.50 (1 expense)
 shipping:          $22.00 (1 expense)
 Total:             $76.10 (3 expenses)
+
+$ python3 expense_tracker.py summary --file examples/sample_expenses.csv --month 2023-01 --budget 100
+Summary for 2023-01
+-------------------
+marketplace-fees:  $41.60 (1 expense)
+packaging:         $12.50 (1 expense)
+shipping:          $22.00 (1 expense)
+Total:             $76.10 (3 expenses)
+Budget: $100.00 (remaining $23.90)
 ```
 
 ## Data format
@@ -65,7 +92,9 @@ python3 -m unittest discover -s tests -v
 ## Limitations
 
 - Single currency; no currency symbols or conversion.
-- No budgets, recurring expenses, editing or deleting individual rows.
+- Budgets are only checked for one month at a time and are not saved.
+- No recurring expenses and no edit command; remove and re-add a row to change
+  it.
 - Months are calendar months based on the date string; time zones are ignored.
 - CSV files with a different header or malformed rows are rejected with an error
   instead of being partially imported.
