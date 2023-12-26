@@ -108,6 +108,58 @@ class ExpenseTrackerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             expense_tracker.filter_expenses([], to_date="2023-02-30")
 
+    def test_filter_expenses_search_matches_note_and_category(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        notes = expense_tracker.filter_expenses(expenses, search="  LABEL ")
+        self.assertEqual([item["date"] for item in notes], ["2023-01-12"])
+        categories = expense_tracker.filter_expenses(expenses, search="pack")
+        self.assertEqual(len(categories), 2)
+        combined = expense_tracker.filter_expenses(
+            expenses, month="2023-01", search="mailers"
+        )
+        self.assertEqual(len(combined), 1)
+        self.assertEqual(combined[0]["amount"], Decimal("12.50"))
+        self.assertEqual(
+            expense_tracker.filter_expenses(expenses, search="missing"), []
+        )
+        with self.assertRaisesRegex(ValueError, "search text cannot be empty"):
+            expense_tracker.filter_expenses(expenses, search="   ")
+
+    def test_edit_expense_uses_sorted_position(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        updated = expense_tracker.edit_expense(
+            expenses,
+            "2",
+            amount="12.345",
+            category=" Boxes ",
+            expense_date="2022-12-30",
+            note="",
+        )
+        self.assertEqual(updated["date"], "2022-12-30")
+        self.assertEqual(updated["category"], "boxes")
+        self.assertEqual(updated["amount"], Decimal("12.35"))
+        self.assertEqual(updated["note"], "")
+        self.assertEqual(expenses[1], updated)
+        partial = expense_tracker.edit_expense(expenses, "1", note="Updated note")
+        self.assertEqual(partial["amount"], Decimal("18.40"))
+        self.assertEqual(partial["note"], "Updated note")
+        self.assertEqual(len(expenses), 5)
+
+    def test_edit_expense_rejects_bad_input(self):
+        self.path.write_text(SAMPLE_CSV, encoding="utf-8")
+        expenses = expense_tracker.load_expenses(self.path)
+        with self.assertRaisesRegex(ValueError, "at least one field"):
+            expense_tracker.edit_expense(expenses, "1")
+        with self.assertRaisesRegex(ValueError, "was not found"):
+            expense_tracker.edit_expense(expenses, "9", amount="5")
+        with self.assertRaisesRegex(ValueError, "greater than 0"):
+            expense_tracker.edit_expense(expenses, "1", amount="0")
+        with self.assertRaisesRegex(ValueError, "valid date"):
+            expense_tracker.edit_expense(expenses, "1", expense_date="2023-02-30")
+        self.assertEqual(expenses[0]["amount"], Decimal("18.40"))
+
     def test_remove_expense_uses_sorted_position(self):
         self.path.write_text(SAMPLE_CSV, encoding="utf-8")
         expenses = expense_tracker.load_expenses(self.path)
@@ -230,6 +282,59 @@ class ExpenseCliTests(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn("month must use YYYY-MM format", err)
+
+    def test_list_search_filter(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, err = run_cli(
+            ["list", "--file", self.path, "--search", "return"]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertIn("2023-01-12 | shipping | $22.00 | Return label", out)
+        self.assertNotIn("2023-01-20", out)
+
+        code, out, _ = run_cli(
+            ["list", "--file", self.path, "--search", "packaging"]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("2022-12-31", out)
+        self.assertIn("2023-01-20", out)
+
+        code, _, err = run_cli(
+            ["list", "--file", self.path, "--search", "  "]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("search text cannot be empty", err)
+
+    def test_edit_command_updates_and_clears_note(self):
+        Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")
+        code, out, err = run_cli(
+            [
+                "edit", "--file", self.path, "4",
+                "--amount", "24.50", "--category", "Shipping",
+                "--date", "2023-01-13", "--note", "",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertEqual(out.strip(), "Updated 2023-01-13 | shipping | $24.50")
+        saved = expense_tracker.load_expenses(self.path)
+        self.assertEqual(saved[3]["amount"], Decimal("24.50"))
+        self.assertEqual(saved[3]["note"], "")
+
+        code, out, _ = run_cli(
+            ["edit", "--file", self.path, "2", "--note", "New box supplier"]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("$9.85 | New box supplier", out)
+
+        code, _, err = run_cli(["edit", "--file", self.path, "9", "--note", "x"])
+        self.assertEqual(code, 1)
+        self.assertIn("was not found", err)
+
+        code, _, err = run_cli(["edit", "--file", self.path, "1"])
+        self.assertEqual(code, 1)
+        self.assertIn("at least one field", err)
 
     def test_list_filters_month(self):
         Path(self.path).write_text(SAMPLE_CSV, encoding="utf-8")

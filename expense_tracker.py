@@ -151,7 +151,7 @@ def add_expense(expenses, amount, category, expense_date=None, note=""):
 
 
 def filter_expenses(
-    expenses, month=None, category=None, from_date=None, to_date=None
+    expenses, month=None, category=None, from_date=None, to_date=None, search=None
 ):
     """Return expenses matching every supplied list filter."""
     if month is not None:
@@ -163,6 +163,11 @@ def filter_expenses(
     end = validate_date(to_date) if to_date is not None else None
     if start is not None and end is not None and start > end:
         raise ValueError("from date cannot be after to date")
+    needle = None
+    if search is not None:
+        needle = str(search).strip().lower()
+        if not needle:
+            raise ValueError("search text cannot be empty")
 
     filtered = []
     for expense in expenses:
@@ -174,6 +179,8 @@ def filter_expenses(
             continue
         if end is not None and expense["date"] > end:
             continue
+        if needle is not None and needle not in expense["category"] and needle not in expense["note"].lower():
+            continue
         filtered.append(expense)
     return filtered
 
@@ -183,8 +190,8 @@ def sorted_expenses(expenses):
     return sorted(expenses, key=lambda item: item["date"])
 
 
-def remove_expense(expenses, number):
-    """Remove the expense at the 1-based position shown by list."""
+def expense_position(expenses, number):
+    """Return the 0-based index of a sorted 1-based expense number."""
     try:
         position = int(str(number).strip())
     except ValueError:
@@ -194,8 +201,33 @@ def remove_expense(expenses, number):
     ordered = sorted_expenses(expenses)
     if position > len(ordered):
         raise ValueError(f"expense #{position} was not found")
-    removed = ordered[position - 1]
-    expenses.remove(removed)
+    return expenses.index(ordered[position - 1])
+
+
+def edit_expense(
+    expenses, number, amount=None, category=None, expense_date=None, note=None
+):
+    """Update fields on the expense at the 1-based position shown by list."""
+    if all(value is None for value in (amount, category, expense_date, note)):
+        raise ValueError("nothing to update; provide at least one field")
+    index = expense_position(expenses, number)
+    updated = dict(expenses[index])
+    if amount is not None:
+        updated["amount"] = parse_money(amount)
+    if category is not None:
+        updated["category"] = normalize_category(category)
+    if expense_date is not None:
+        updated["date"] = validate_date(expense_date)
+    if note is not None:
+        updated["note"] = str(note).strip()
+    expenses[index] = updated
+    return updated
+
+
+def remove_expense(expenses, number):
+    """Remove the expense at the 1-based position shown by list."""
+    index = expense_position(expenses, number)
+    removed = expenses.pop(index)
     return removed
 
 
@@ -285,6 +317,19 @@ def build_parser():
     list_parser.add_argument(
         "--to", dest="to_date", help="only show expenses on or before YYYY-MM-DD"
     )
+    list_parser.add_argument(
+        "--search", help="only show expenses matching this note or category text"
+    )
+
+    edit_parser = subparsers.add_parser(
+        "edit", help="edit an expense using the number shown by list"
+    )
+    add_file_argument(edit_parser)
+    edit_parser.add_argument("number", help="expense number from list")
+    edit_parser.add_argument("--amount", help="new positive amount")
+    edit_parser.add_argument("--category", help="new category")
+    edit_parser.add_argument("--date", help="new date as YYYY-MM-DD")
+    edit_parser.add_argument("--note", help="new note; use empty text to clear")
 
     remove_parser = subparsers.add_parser(
         "remove", help="remove an expense using the number shown by list"
@@ -328,6 +373,7 @@ def main(argv=None):
                 category=args.category,
                 from_date=args.from_date,
                 to_date=args.to_date,
+                search=args.search,
             )
             if not expenses:
                 print("No expenses found.")
@@ -343,6 +389,23 @@ def main(argv=None):
                     if expense["note"]:
                         line += f" | {expense['note']}"
                     print(line)
+        elif args.command == "edit":
+            expense = edit_expense(
+                expenses,
+                args.number,
+                amount=args.amount,
+                category=args.category,
+                expense_date=args.date,
+                note=args.note,
+            )
+            save_expenses(args.file, expenses)
+            line = (
+                f"Updated {expense['date']} | {expense['category']} | "
+                f"{format_money(expense['amount'])}"
+            )
+            if expense["note"]:
+                line += f" | {expense['note']}"
+            print(line)
         elif args.command == "remove":
             expense = remove_expense(expenses, args.number)
             save_expenses(args.file, expenses)
