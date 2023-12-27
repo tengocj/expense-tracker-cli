@@ -23,18 +23,24 @@ python3 expense_tracker.py add 12.50 packaging --date 2023-01-20
 python3 expense_tracker.py list
 python3 expense_tracker.py list --month 2023-01
 python3 expense_tracker.py list --category shipping --from 2023-01-01 --to 2023-01-31
+python3 expense_tracker.py list --search return
 python3 expense_tracker.py summary
 python3 expense_tracker.py summary --month 2023-01
 python3 expense_tracker.py summary --month 2023-01 --budget 100
 
-# Remove the expense shown as number 2 by list
+# Edit or remove the expense shown as number 2 by list
+python3 expense_tracker.py edit 2 --amount 24.50 --note "Updated box supplier"
+python3 expense_tracker.py edit 2 --note ""
 python3 expense_tracker.py remove 2
 ```
 
 Amounts must be greater than zero and are rounded half-up to cents. Without
 `--date`, today's local date is used. `list` filters can be combined, and all
-supplied filters must match. Numbered list output is ordered by date; `remove`
-uses that same order, so run `list` first when you are unsure of the number.
+supplied filters must match. `--search` checks categories and notes, ignoring
+letter case. Numbered list output is ordered by date; `edit` and `remove` use
+that same order, so run `list` first when you are unsure of the number. `edit`
+accepts `--amount`, `--category`, `--date` and `--note`, and keeps fields you
+leave out unchanged. Passing `--note ""` clears the note.
 
 With `--month`, `summary` accepts `--budget` to show how much is left or how far
 the month went over. The budget is only given on the command line and is not
@@ -93,8 +99,9 @@ python3 -m unittest discover -s tests -v
 
 - Single currency; no currency symbols or conversion.
 - Budgets are only checked for one month at a time and are not saved.
-- No recurring expenses and no edit command; remove and re-add a row to change
-  it.
+- No recurring expenses or bulk editing; expenses are edited or removed one
+  numbered row at a time.
+- `--search` only checks the category and note text, not the amount or date.
 - Months are calendar months based on the date string; time zones are ignored.
 - CSV files with a different header or malformed rows are rejected with an error
   instead of being partially imported.
