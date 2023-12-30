@@ -179,8 +179,12 @@ def filter_expenses(
             continue
         if end is not None and expense["date"] > end:
             continue
-        if needle is not None and needle not in expense["category"] and needle not in expense["note"].lower():
-            continue
+        if needle is not None:
+            if (
+                needle not in expense["category"]
+                and needle not in expense["note"].lower()
+            ):
+                continue
         filtered.append(expense)
     return filtered
 
