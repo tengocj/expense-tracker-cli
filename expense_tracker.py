@@ -22,7 +22,6 @@ def round_money(value):
 
 
 def parse_money(value):
-    """Parse a positive expense amount and round it to cents."""
     try:
         amount = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
@@ -35,7 +34,6 @@ def parse_money(value):
 
 
 def validate_date(value):
-    """Validate a YYYY-MM-DD date and return it normalized."""
     text = str(value).strip()
     try:
         parsed = datetime.strptime(text, "%Y-%m-%d").date()
@@ -47,7 +45,6 @@ def validate_date(value):
 
 
 def validate_month(value):
-    """Validate a YYYY-MM month string."""
     text = str(value).strip()
     if not MONTH_PATTERN.match(text):
         raise ValueError("month must use YYYY-MM format")
@@ -68,7 +65,6 @@ def format_money(amount):
 
 
 def load_expenses(path):
-    """Load expenses from CSV. A missing file is treated as empty."""
     path = Path(path)
     if not path.exists():
         return []
@@ -100,10 +96,10 @@ def load_expenses(path):
 
 
 def save_expenses(path, expenses):
-    """Write expenses atomically."""
     path = Path(path)
     if path.parent != Path("."):
         path.parent.mkdir(parents=True, exist_ok=True)
+    # write to a temp file then replace the CSV so a crash can't truncate it
     handle = tempfile.NamedTemporaryFile(
         "w",
         encoding="utf-8",
@@ -134,7 +130,6 @@ def save_expenses(path, expenses):
 
 
 def add_expense(expenses, amount, category, expense_date=None, note=""):
-    """Add an expense and return it. The date defaults to today."""
     clean_date = (
         date_cls.today().isoformat()
         if expense_date is None
@@ -153,7 +148,6 @@ def add_expense(expenses, amount, category, expense_date=None, note=""):
 def filter_expenses(
     expenses, month=None, category=None, from_date=None, to_date=None, search=None
 ):
-    """Return expenses matching every supplied list filter."""
     if month is not None:
         month = validate_month(month)
     clean_category = None
@@ -190,28 +184,29 @@ def filter_expenses(
 
 
 def sorted_expenses(expenses):
-    """Return expenses ordered by date, keeping file order for ties."""
     return sorted(expenses, key=lambda item: item["date"])
 
 
 def expense_position(expenses, number):
-    """Return the 0-based index of a sorted 1-based expense number."""
     try:
         position = int(str(number).strip())
     except ValueError:
         raise ValueError("expense number must be an integer")
     if position <= 0:
         raise ValueError("expense number must be a positive integer")
-    ordered = sorted_expenses(expenses)
+    # edit/remove numbers follow the same date order that list prints; keep
+    # file indexes so identical rows still point at the right position
+    ordered = sorted(
+        range(len(expenses)), key=lambda index: expenses[index]["date"]
+    )
     if position > len(ordered):
         raise ValueError(f"expense #{position} was not found")
-    return expenses.index(ordered[position - 1])
+    return ordered[position - 1]
 
 
 def edit_expense(
     expenses, number, amount=None, category=None, expense_date=None, note=None
 ):
-    """Update fields on the expense at the 1-based position shown by list."""
     if all(value is None for value in (amount, category, expense_date, note)):
         raise ValueError("nothing to update; provide at least one field")
     index = expense_position(expenses, number)
@@ -229,14 +224,12 @@ def edit_expense(
 
 
 def remove_expense(expenses, number):
-    """Remove the expense at the 1-based position shown by list."""
     index = expense_position(expenses, number)
     removed = expenses.pop(index)
     return removed
 
 
 def monthly_summaries(expenses):
-    """Group expenses by calendar month, sorted by month."""
     grouped = {}
     for expense in expenses:
         month = expense["date"][:7]
@@ -260,7 +253,6 @@ def monthly_summaries(expenses):
 
 
 def month_category_summary(expenses, month):
-    """Return category totals and count for one YYYY-MM month."""
     month = validate_month(month)
     totals = {}
     count = 0

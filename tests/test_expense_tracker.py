@@ -72,6 +72,18 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(summaries[0]["count"], 2)
         self.assertEqual(summaries[0]["total"], Decimal("9.00"))
 
+    def test_duplicate_expenses_keep_their_list_positions(self):
+        expenses = []
+        expense_tracker.add_expense(expenses, "4.50", "coffee", "2023-01-05")
+        expense_tracker.add_expense(expenses, "4.50", "coffee", "2023-01-05")
+        expense_tracker.edit_expense(expenses, "2", note="second copy")
+        self.assertEqual(expenses[0]["note"], "")
+        self.assertEqual(expenses[1]["note"], "second copy")
+        removed = expense_tracker.remove_expense(expenses, "1")
+        self.assertEqual(removed["note"], "")
+        self.assertEqual(len(expenses), 1)
+        self.assertEqual(expenses[0]["note"], "second copy")
+
     def test_filter_expenses_by_category_and_date_range(self):
         self.path.write_text(SAMPLE_CSV, encoding="utf-8")
         expenses = expense_tracker.load_expenses(self.path)
